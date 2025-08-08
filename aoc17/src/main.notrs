@@ -1,0 +1,155 @@
+// Advent-of-Code 2024
+// Day 17
+// Author: Matthias Blume
+
+use std::env;
+use std::fs;
+
+fn combo(x: usize, a: usize, b: usize, c: usize) -> usize {
+    if x > 6 {
+        panic!("{}: illegal combo operand", x);
+    }
+    match x {
+        4 => return a,
+        5 => return b,
+        6 => return c,
+        _ => return x,
+    }
+}
+
+fn run(pgm: &Vec<u8>, mut a: usize, mut b: usize, mut c: usize) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut pc: usize = 0;
+
+    while pc < pgm.len() {
+        if pc == pgm.len() - 1 {
+            panic!("{}: trailing instruction without operand", pgm[pc]);
+        }
+        let op = pgm[pc + 1] as usize;
+        match pgm[pc] {
+            0 => {
+                /* adv */
+                a = a >> combo(op, a, b, c);
+            }
+            1 => {
+                /* bxl */
+                b = b ^ op;
+            }
+            2 => {
+                /* bst */
+                b = combo(op, a, b, c) & 0x7;
+            }
+            3 => {
+                /* jnz */
+                if a != 0 {
+                    pc = op;
+                    continue;
+                }
+            }
+            4 => {
+                /* bxc */
+                b = b ^ c;
+            }
+            5 => {
+                /* out */
+                out.push((combo(op, a, b, c) & 0x7) as u8);
+            }
+            6 => {
+                /* bdv */
+                b = a >> combo(op, a, b, c);
+            }
+            7 => {
+                /* cdv */
+                c = a >> combo(op, a, b, c);
+            }
+            _ => panic!("{}: illegal instruction", pgm[pc]),
+        }
+        pc += 2;
+    }
+    return out;
+}
+
+fn find_a(pgm: &Vec<u8>, i: usize, a: u64) -> Option<u64> {
+    if i == pgm.len() {
+        return Some(a);
+    }
+    if i > pgm.len() {
+        return None;
+    }
+    let rpos = pgm.len() - i - 1;
+    for a0 in 0..8 {
+        let a_cand = (a << 3) | a0;
+        let b1 = a_cand & 7;
+        let b2 = b1 ^ 1;
+        let c = a_cand >> b2;
+        let b3 = b2 ^ c;
+        let b4 = b3 ^ 4;
+        let b_out = (b4 & 7) as u8;
+        let inst = pgm[rpos];
+        if inst == b_out {
+            if let Some(result) = find_a(&pgm, i + 1, a_cand) {
+                return Some(result);
+            }
+        }
+    }
+    return None;
+}
+
+fn main() {
+    let mut args = env::args();
+    let program = match args.next() {
+        Some(arg) => arg,
+        _ => panic!("no program name"),
+    };
+    let file_path = match args.next() {
+        Some(arg) => arg,
+        _ => panic!("{}: no input file name", program),
+    };
+
+    let contents = fs::read_to_string(file_path).expect("Could not read file");
+
+    let mut a = 0;
+    let mut b = 0;
+    let mut c = 0;
+    let mut pgm = Vec::new();
+    for line in contents.lines() {
+        match line.split_whitespace().collect::<Box<[_]>>()[..] {
+            ["Register", "A:", v] => {
+                a = v.parse().expect("Register A");
+            }
+            ["Register", "B:", v] => {
+                b = v.parse().expect("Register B");
+            }
+            ["Register", "C:", v] => {
+                c = v.parse().expect("Register C");
+            }
+            [] => (),
+            ["Program:", ops] => {
+                pgm = ops.split(",").map(|v| v.parse().expect("opcode")).collect();
+            }
+            _ => panic!("bad input line: {}", line),
+        }
+    }
+
+    
+    match args.next() {
+	Some(arg) => a = arg.parse().expect("Initial A"),
+	None => (),
+    }
+
+    let out = run(&pgm, a, b, c);
+
+    let out_str = out
+        .iter()
+        .map(|x| x.to_string())
+        .collect::<Vec<String>>()
+        .join(",");
+
+    println!("Part 1: {out_str}");
+
+    if let Some(a_min) = find_a(&pgm, 0, 0) {
+        println!("Part 2: found {a_min}");
+    } else {
+        println!("Part 2: not found");
+    }
+}
